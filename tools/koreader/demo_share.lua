@@ -14,6 +14,9 @@ require("ui/uimanager"):init()
 local FakeHistory = require("fake_history")
 local RecapScreen = require("book_rewind/ui/screen")
 local ShareScreen = require("book_rewind/ui/share_screen")
+-- What main.lua does when KOReader loads the plugin: the share screen needs both.
+require("book_rewind/lan").install("book_rewind")
+require("book_rewind/awake").install("book_rewind")
 
 local year = tonumber(os.date("%Y"))
 local db = DataStorage:getDataDir() .. "/stats.sqlite3"

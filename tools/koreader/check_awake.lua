@@ -42,7 +42,16 @@ os.execute = function(command)
     return 0
 end
 local resets = 0
+local inputs = 0
 local charging = false
+-- The hook KOReader runs on every touch, which AutoSuspend listens to.
+UIManager.event_hook = {
+    execute = function(_, name)
+        if name == "InputEvent" then
+            inputs = inputs + 1
+        end
+    end,
+}
 Device.isKindle = function() return true end
 Device.powerd = {
     isCharging = function() return charging end,
@@ -119,28 +128,33 @@ PluginShare.pause_auto_suspend = "previous"
 Awake.set(true)
 check("on: pauses KOReader's auto suspend", PluginShare.pause_auto_suspend == true)
 check("on: resets the idle timer at once", resets == 1)
+check("on: reports an input, so KOReader's AutoSuspend never sees the device idle", inputs == 1)
 check("on: schedules the next reset within 5 minutes", #scheduled == 1 and scheduled[1].seconds > 0 and scheduled[1].seconds < 300)
 check("on: never sets preventScreenSaver, which would block the power button", count("preventScreenSaver 1") == 0)
 check("on: leaves nothing on disk", not exists(marker))
 run_timers()
 check("the timer resets again and schedules itself", resets == 2 and #scheduled == 1)
+check("the timer reports an input again", inputs == 2)
 Awake.set(true)
 check("on twice: changes nothing", resets == 2 and #scheduled == 1)
 Awake.set(false)
 check("off: restores the previous auto suspend", PluginShare.pause_auto_suspend == "previous")
 check("off: stops the timer", #scheduled == 0)
+check("off: reports an input once more, so KOReader's suspend check counts from now", inputs == 3)
 run_timers()
 check("off: no reset after it", resets == 2)
 
 PluginShare.keepalive = true
 Awake.set(true)
 check("with keepalive: leaves powerd alone", resets == 2)
+check("with keepalive: still reports an input", inputs == 4)
 Awake.set(false)
 PluginShare.keepalive = nil
 
 charging = true
 Awake.set(true)
 check("while charging: no reset, as KOReader's AutoSuspend", resets == 2)
+check("while charging: still reports an input", inputs == 6)
 check("while charging: keeps checking", #scheduled == 1)
 charging = false
 run_timers()
@@ -151,6 +165,7 @@ Device.screen_saver_mode = true
 Awake.set(true)
 check("with the sleep screen up: no reset", resets == 3)
 Awake.set(false)
+check("with the sleep screen up: no input reported, also on letting go", inputs == 8)
 Device.screen_saver_mode = false
 
 -- Another plugin with the pattern has its own copy of the module.
@@ -159,10 +174,11 @@ Other.install("other_plugin")
 Awake.set(true)
 Other.set(true)
 check("two plugins on: one timer", resets == 4 and #scheduled == 1)
+inputs = 0
 Awake.set(false)
-check("one of two off: keeps the device awake", #scheduled == 1 and PluginShare.pause_auto_suspend == true)
+check("one of two off: keeps the device awake", #scheduled == 1 and PluginShare.pause_auto_suspend == true and inputs == 0)
 Other.set(false)
-check("both off: stops the timer and restores the auto suspend", #scheduled == 0 and PluginShare.pause_auto_suspend == "previous")
+check("both off: stops the timer and restores the auto suspend", #scheduled == 0 and PluginShare.pause_auto_suspend == "previous" and inputs == 1)
 
 -- Several screens of the same plugin, each its own holder.
 Awake.set(true, "game")
@@ -178,10 +194,11 @@ Awake.set(false, "clock")
 check("the last holder off: stops the timer and restores the auto suspend", #scheduled == 0 and PluginShare.pause_auto_suspend == "previous")
 
 Device.isKindle = function() return false end
-commands, resets = {}, 0
+commands, resets, inputs = {}, 0, 0
 Awake.set(true)
-check("outside the Kindle: only the auto suspend", resets == 0 and #scheduled == 0 and #commands == 0 and PluginShare.pause_auto_suspend == true)
+check("outside the Kindle: only the auto suspend", resets == 0 and inputs == 0 and #scheduled == 0 and #commands == 0 and PluginShare.pause_auto_suspend == true)
 Awake.set(false)
+check("outside the Kindle: no input reported on letting go", inputs == 0)
 
 print(string.format("%s: %d failures", id, failures))
 os.exit(failures == 0 and 0 or 1)

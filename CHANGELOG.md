@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.4.4]
+
+- While the year is still going, the cover now says to come back in January to see the whole year, instead of December.
+- On a Kindle, a sharing session longer than about 15 minutes without a touch no longer makes KOReader's auto suspend spin in a loop that could freeze the e-reader when it went to sleep. The loop is a bug in KOReader, already fixed for its next version.
+
 ## [1.4.3]
 
 - While sharing, the power button puts the e-reader to sleep again, which ends the session. The e-reader still stays awake on its own while the screen is open.

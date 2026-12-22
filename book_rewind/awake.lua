@@ -27,11 +27,27 @@ local function holders()
     return PluginShare.awake_holders
 end
 
--- Skipped when KOReader's AutoSuspend also skips it: the keepalive plugin owns powerd, a reset while charging
--- causes problems, and it fails with the sleep screen up.
+-- KOReader's AutoSuspend counts idle time from the last input even while pause_auto_suspend holds it back. On a
+-- Kindle, once that time passes its own timeout before it suspends, versions before the fix of 2026-12-18
+-- (koreader/koreader#16194) run its t1 task again with no delay, in a tight loop that floods powerd and can hang
+-- the next suspend. Reporting an input, as KOReader's HTTP inspector does, keeps that time short while the device
+-- is held awake, and once more on letting go: while paused, its suspend check was put off by a whole timeout at a
+-- time, and the input brings it back to the timeout counted from now, before the t1 task can reach the loop.
+local function report_input()
+    if Device:isKindle() and not Device.screen_saver_mode and UIManager.event_hook then
+        UIManager.event_hook:execute("InputEvent")
+    end
+end
+
+-- The reset is skipped when KOReader's AutoSuspend also skips it: the keepalive plugin owns powerd, a reset
+-- while charging causes problems, and it fails with the sleep screen up.
 local function reset_idle_timer()
+    if Device.screen_saver_mode then
+        return
+    end
+    report_input()
     local powerd = Device.powerd
-    if PluginShare.keepalive or Device.screen_saver_mode or not powerd.resetT1Timeout then
+    if PluginShare.keepalive or not powerd.resetT1Timeout then
         return
     end
     if powerd:isCharging() and not powerd:isCharged() then
@@ -123,6 +139,7 @@ function Awake.set(on, holder)
             stop_timer()
             PluginShare.pause_auto_suspend = PluginShare.awake_previous_pause
             PluginShare.awake_previous_pause = nil
+            report_input()
         end
     end
 end
